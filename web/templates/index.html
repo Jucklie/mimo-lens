@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiMo Lens — Chinese OCR & Translation</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root { --bg: #0a0a0f; --surface: #12121a; --border: #222; --text: #f0f0f0; --accent: #ff6b35; --cyan: #00d4ff; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding: 40px 20px; }
+        .container { max-width: 720px; margin: 0 auto; }
+        h1 { font-size: 28px; margin-bottom: 8px; }
+        h1 span { color: var(--accent); }
+        .subtitle { color: #888; margin-bottom: 32px; }
+        .upload-zone { border: 2px dashed var(--border); border-radius: 12px; padding: 48px; text-align: center; cursor: pointer; transition: border-color 0.2s; margin-bottom: 24px; }
+        .upload-zone:hover { border-color: var(--accent); }
+        .upload-zone.dragover { border-color: var(--cyan); background: rgba(0,212,255,0.03); }
+        .upload-zone input { display: none; }
+        .upload-zone p { color: #888; }
+        .upload-zone .icon { font-size: 36px; margin-bottom: 12px; }
+        .preview { max-width: 100%; max-height: 300px; border-radius: 8px; margin-top: 16px; display: none; }
+        .btn { padding: 12px 28px; background: var(--accent); color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn:hover { background: #e55a2b; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .result { margin-top: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; display: none; }
+        .result h3 { font-size: 14px; color: #888; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .result-text { font-size: 16px; line-height: 1.7; white-space: pre-wrap; margin-bottom: 20px; }
+        .original { color: #aaa; font-size: 14px; border-left: 3px solid var(--border); padding-left: 12px; }
+        .loading { display: none; text-align: center; padding: 24px; color: var(--cyan); }
+        .spinner { animation: spin 1s linear infinite; display: inline-block; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1><span>MiMo</span> Lens</h1>
+        <p class="subtitle">Upload an image with Chinese text → get instant English translation</p>
+
+        <div class="upload-zone" id="dropzone">
+            <div class="icon">📷</div>
+            <p>Drop image here or click to upload</p>
+            <p style="font-size:12px; margin-top:8px; color:#555">Supports: JPG, PNG, WebP, GIF</p>
+            <input type="file" id="fileInput" accept="image/*">
+            <img class="preview" id="preview">
+        </div>
+
+        <button class="btn" id="scanBtn" disabled>Scan & Translate</button>
+
+        <div class="loading" id="loading">
+            <span class="spinner">⟳</span> Processing with MiMo-VL + MiMo-Reasoning...
+        </div>
+
+        <div class="result" id="result">
+            <h3>Translation</h3>
+            <div class="result-text" id="translation"></div>
+            <h3>Original Text (OCR)</h3>
+            <div class="original" id="originalText"></div>
+        </div>
+    </div>
+
+    <script>
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const preview = document.getElementById('preview');
+        const scanBtn = document.getElementById('scanBtn');
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+        let selectedFile = null;
+
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+        dropzone.addEventListener('drop', e => {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            handleFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+        function handleFile(file) {
+            if (!file) return;
+            selectedFile = file;
+            preview.src = URL.createObjectURL(file);
+            preview.style.display = 'block';
+            scanBtn.disabled = false;
+        }
+
+        scanBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+            scanBtn.disabled = true;
+            loading.style.display = 'block';
+            result.style.display = 'none';
+
+            const formData = new FormData();
+            formData.append('image', selectedFile);
+            formData.append('source_lang', 'Chinese');
+            formData.append('target_lang', 'English');
+
+            try {
+                const resp = await fetch('/api/scan', { method: 'POST', body: formData });
+                const data = await resp.json();
+                document.getElementById('translation').textContent = data.translated_text;
+                document.getElementById('originalText').textContent = data.original_text;
+                result.style.display = 'block';
+            } catch (err) {
+                alert('Error: ' + err.message);
+            } finally {
+                loading.style.display = 'none';
+                scanBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
